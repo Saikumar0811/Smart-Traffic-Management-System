@@ -1,0 +1,64 @@
+from ultralytics import YOLO
+import cv2
+
+# Load YOLOv5 model
+model = YOLO('yolov5su.pt')  # Replace with a custom-trained model for more accurate ambulance detection if needed
+
+# Define lanes
+lanes = {
+    'Lane 1': {'count': 0, 'ambulance': False},
+    'Lane 2': {'count': 0, 'ambulance': False},
+    'Lane 3': {'count': 0, 'ambulance': False},
+    'Lane 4': {'count': 0, 'ambulance': False} 
+}
+
+# Assume we have 4 videos, one per lane (Video1.mp4 to Video4.mp4)
+lane_videos = {
+    'Lane 1': 'ambulance.mp4',
+    'Lane 2': 'video2.mp4',
+    'Lane 3': 'video3.mp4',
+    'Lane 4': 'video1.mp4'
+}
+# COCO vehicle classes
+vehicle_classes = ['car', 'truck', 'bus', 'motorbike']
+emergency_keywords = ['ambulance']
+# Process each lane
+for lane, video_file in lane_videos.items():
+    cap = cv2.VideoCapture(video_file)
+    vehicle_count = 0
+    ambulance_detected = False
+    while True:
+        ret, frame = cap.read()
+        if not ret:
+            break
+        results = model(frame)[0]
+        for result in results.boxes.data.tolist():
+            x1, y1, x2, y2, conf, cls = result
+            cls_name = model.names[int(cls)].lower()
+            if cls_name in vehicle_classes:
+                vehicle_count += 1
+            if any(keyword in cls_name for keyword in emergency_keywords):
+                ambulance_detected = True
+    lanes[lane]['count'] = vehicle_count
+    lanes[lane]['ambulance'] = ambulance_detected
+    cap.release()
+# Decision logic
+print("Traffic Decision Logic:")
+priority_lane = None
+# Check for ambulance presence first
+for lane, info in lanes.items():
+    if info['ambulance']:
+        priority_lane = lane
+        print(f"🚨 Ambulance detected in {lane}. Giving GREEN signal to this lane.")
+        break
+# If no ambulance, prioritize based on vehicle count
+if not priority_lane:
+    priority_lane = max(lanes, key=lambda l: lanes[l]['count'])
+    print(f"✅ Highest vehicle count in {priority_lane}. Giving GREEN signal to this lane.")
+# Print full lane status
+print("\nLane Status Summary:")
+for lane, data in lanes.items():
+    status = "🔴 RED"
+    if lane == priority_lane:
+        status = "🟢 GREEN"
+    print(f"{lane}: Vehicles = {data['count']} | Ambulance = {data['ambulance']} | Signal = {status}")
